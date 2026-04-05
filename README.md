@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# EduTech LMS - Frontend Application 🎓
 
-## Getting Started
+Aplikasi antarmuka (Frontend) untuk Learning Management System (LMS) modern, dirancang dengan pendekatan UI/UX yang _Clean & Minimalist_. Proyek ini difokuskan pada skalabilitas tinggi menggunakan arsitektur modular.
 
-First, run the development server:
+## 🚀 Tech Stack Utama
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Framework:** Next.js 15+ (App Router)
+- **Styling:** Tailwind CSS v4
+- **Bahasa:** TypeScript
+- **Tipografi:** Poppins (Google Fonts)
+- **Ikon:** Lucide React
+- **HTTP Client:** Axios
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 🏗️ Arsitektur (Feature-Sliced Design)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Proyek ini mengadopsi pemisahan struktur folder (_Separation of Concerns_) untuk standar skala _Enterprise_:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `src/app`: Konfigurasi Routing & Halaman Utama.
+- `src/components/features`: Komponen spesifik per fitur (Auth, Dashboard).
+- `src/components/layout`: Kerangka UI utama (Sidebar, Layout Keamanan).
+- `src/hooks`: Logika sistem terpisah (seperti Auth/JWT checker).
+- `src/constants`: Penyimpanan variabel statis dan API endpoint.
 
-## Learn More
+## 🔐 Fitur Saat Ini
 
-To learn more about Next.js, take a look at the following resources:
+- **Authentication:** Sistem Login terintegrasi dengan API Backend.
+- **Security:** Proteksi rute halaman menggunakan JWT Token (Disimpan via LocalStorage).
+- **UI/UX:** Dashboard ringkasan kelas dengan desain _soft-shadow_ dan _responsive layout_.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## ⚙️ Cara Menjalankan (Local Development)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Clone repository ini.
+2. Jalankan `npm install` untuk mengunduh dependencies.
+3. Jalankan `npm run dev` untuk memulai development server di `localhost:3000`.
