@@ -8,15 +8,15 @@ export const DashboardLayout = ({
 }: {
   children: React.ReactNode;
 }) => {
-  // Panggil hook custom kita! Sangat bersih kan?
-  const { isAuthorized, logout } = useAuth();
+  const { user, isLoading } = useAuth(); // Hapus 'logout' dari sini
 
-  if (!isAuthorized) return null;
+  if (isLoading) return null;
+  if (!user) return null;
 
   return (
     <div className="min-h-screen flex bg-slate-50">
-      <Sidebar onLogout={logout} />
-      <main className="flex-1 p-8 overflow-y-auto">{children}</main>
+      <Sidebar /> {/* Hapus props onLogout */}
+      <main className="flex-1 p-6 md:p-10 overflow-y-auto">{children}</main>
     </div>
   );
 };
