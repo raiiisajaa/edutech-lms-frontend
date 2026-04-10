@@ -1,18 +1,17 @@
 import type { Metadata } from "next";
-// 1. Ganti import Inter menjadi Poppins
-import { Poppins } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google"; // 1. IMPORT FONT BARU
 import "./globals.css";
 
-// 2. Konfigurasi Poppins (Pilih ketebalan yang dibutuhkan)
-const poppins = Poppins({
+// 2. KONFIGURASI PLUS JAKARTA SANS
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-poppins",
+  display: "swap", // Memastikan teks tetap terlihat sebelum font selesai dimuat
+  variable: "--font-plus-jakarta", // (Opsional) Berguna jika Anda mengatur Tailwind custom
 });
 
 export const metadata: Metadata = {
-  title: "EduTech LMS",
-  description: "Platform Manajemen Pembelajaran Modern",
+  title: "EduTech - Learning Management System",
+  description: "Platform belajar tanpa batas",
 };
 
 export default function RootLayout({
@@ -21,10 +20,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      {/* 3. Terapkan variabel font ke body */}
+    <html lang="id">
+      {/* 3. SUNTIKKAN FONT KE DALAM BODY APLIKASI */}
       <body
-        className={`${poppins.variable} font-sans antialiased bg-slate-50 text-slate-900`}
+        className={`${plusJakarta.className} antialiased text-slate-900 bg-slate-50`}
       >
         {children}
       </body>

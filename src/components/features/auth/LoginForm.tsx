@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, AlertCircle } from "lucide-react";
 import axios from "axios";
 import api from "@/lib/api";
-// Perhatikan: Pastikan Anda sudah punya TOKEN_KEY dan ROUTES di src/constants/index.ts
+import Cookies from "js-cookie";
 import { TOKEN_KEY, ROUTES } from "@/constants";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -18,16 +18,23 @@ export const LoginForm = () => {
   const [error, setError] = useState("");
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+    e.preventDefault(); // Rem Cakram aktif secara diam-diam
     setIsLoading(true);
     setError("");
 
     try {
+      // Menembak Backend di localhost:5000
       const { data } = await api.post("/auth/login", { email, password });
-      if (!data?.access_token) throw new Error("Token tidak ditemukan.");
 
-      localStorage.setItem(TOKEN_KEY, data.access_token);
+      const token = data?.access_token || data?.data?.access_token;
+      if (!token) throw new Error("Token tidak ditemukan.");
+
+      // Menyimpan KTP ke dalam Dompet Cookies
+      Cookies.set(TOKEN_KEY, token, { expires: 1, path: "/" });
+
+      // Mulus berpindah ke Dashboard
       router.push(ROUTES.DASHBOARD);
+      router.refresh();
     } catch (err) {
       if (axios.isAxiosError(err)) {
         setError(err.response?.data?.message ?? "Email atau password salah.");

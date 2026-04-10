@@ -1,28 +1,25 @@
 import axios from "axios";
-import { API_BASE_URL, TOKEN_KEY } from "@/constants";
+import Cookies from "js-cookie";
+import { TOKEN_KEY } from "@/constants";
 
 const api = axios.create({
-  baseURL: API_BASE_URL,
+  // KITA KUNCI MATI KE LOKAL SEMENTARA!
+  baseURL: "http://localhost:5000",
   headers: { "Content-Type": "application/json" },
 });
 
+// PINTU KELUAR: Selalu bawa Token dari Cookies
 api.interceptors.request.use((config) => {
   if (typeof window !== "undefined") {
-    const token = localStorage.getItem(TOKEN_KEY);
-    if (token) config.headers.Authorization = `Bearer ${token}`;
+    const token = Cookies.get(TOKEN_KEY);
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   return config;
 });
 
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401 && typeof window !== "undefined") {
-      localStorage.removeItem(TOKEN_KEY);
-      window.location.href = "/";
-    }
-    return Promise.reject(error);
-  },
-);
+// Catatan: Interceptor Error yang menendang paksa (window.location) SAYA HAPUS dulu
+// agar kita bisa melihat error aslinya jika ada yang salah.
 
 export default api;

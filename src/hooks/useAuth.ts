@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Cookies from "js-cookie"; // <-- TAMBAHAN WAJIB: Ajari Satpam baca Cookies
 import { TOKEN_KEY, ROUTES } from "@/constants";
 import type { User } from "@/types";
 
@@ -11,7 +12,8 @@ export function useAuth() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem(TOKEN_KEY);
+    // KOREKSI UTAMA: Cari tiket di Cookies!
+    const token = Cookies.get(TOKEN_KEY);
 
     if (!token) {
       router.push(ROUTES.HOME);
@@ -27,7 +29,8 @@ export function useAuth() {
         role: payload.role,
       });
     } catch {
-      localStorage.removeItem(TOKEN_KEY);
+      // KOREKSI: Hapus tiket rusak dari Cookies
+      Cookies.remove(TOKEN_KEY);
       router.push(ROUTES.HOME);
     } finally {
       setIsLoading(false);
@@ -35,7 +38,8 @@ export function useAuth() {
   }, [router]);
 
   const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
+    // KOREKSI: Fitur Logout menghapus Cookies
+    Cookies.remove(TOKEN_KEY);
     router.push(ROUTES.HOME);
   };
 
