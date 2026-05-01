@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, use, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image"; // FIX: Ganti <img> dengan next/image
+import Image from "next/image";
 import api from "@/lib/api";
 
 import {
@@ -207,7 +207,6 @@ export default function CourseDetailPage({
             </div>
           ) : course.imageUrl ? (
             <>
-              {/* FIX: Ganti <img> dengan <Image /> dari next/image */}
               <Image
                 src={course.imageUrl}
                 alt={course.title}
@@ -301,22 +300,24 @@ export default function CourseDetailPage({
         ) : (
           <div className="space-y-3">
             {chapters.map((chapter, index) => (
-              <div
+              /* FIX: Mengubah div menjadi Link agar bisa diklik ke detail Bab */
+              <Link
                 key={chapter.id}
-                className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-xl hover:shadow-md transition-shadow group"
+                href={`/dashboard/courses/${courseId}/chapters/${chapter.id}`}
+                className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-xl hover:shadow-md hover:border-brand-primary/30 transition-all group cursor-pointer"
               >
                 <div className="flex items-center gap-4">
                   <div className="text-slate-300 group-hover:text-slate-500 cursor-grab">
                     <GripVertical size={20} />
                   </div>
-                  <span className="font-bold text-slate-700">
+                  <span className="font-bold text-slate-700 group-hover:text-brand-primary transition-colors">
                     Bab {index + 1}: {chapter.title}
                   </span>
                 </div>
-                <div className="text-sm font-semibold text-brand-primary bg-indigo-50 px-3 py-1 rounded-lg">
-                  0 Materi
+                <div className="text-sm font-bold text-brand-primary bg-indigo-50 px-4 py-1.5 rounded-lg group-hover:bg-brand-primary group-hover:text-white transition-colors">
+                  Edit Materi
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         )}

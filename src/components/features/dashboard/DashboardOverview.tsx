@@ -23,7 +23,9 @@ interface StatCardProps {
 export const DashboardOverview = () => {
   const { user } = useAuth();
 
-  const isTeacher = (user?.role as string)?.toLowerCase() === "teacher";
+  // KODE MAHAL: Pastikan sistem menganggap Admin memiliki hak yang sama dengan Teacher di tampilan ini
+  const userRole = (user?.role as string)?.toLowerCase() || "";
+  const isTeacher = userRole === "teacher" || userRole === "admin";
 
   const displayName =
     user?.email
@@ -36,12 +38,12 @@ export const DashboardOverview = () => {
       {/* SECTION 1: Welcome Banner */}
       <div className="relative overflow-hidden bg-slate-900 rounded-3xl p-8 sm:p-10 text-white shadow-xl">
         <div className="absolute top-0 right-0 w-full h-full opacity-20 pointer-events-none">
-          <div className="absolute -top-24 -right-24 w-96 h-96 bg-brand-primary rounded-full blur-3xl"></div>
+          <div className="absolute -top-24 -right-24 w-96 h-96 bg-blue-500 rounded-full blur-3xl"></div>
           <div className="absolute bottom-0 right-1/4 w-64 h-64 bg-indigo-500 rounded-full blur-3xl"></div>
         </div>
         <div className="relative z-10">
-          <p className="text-brand-secondary font-semibold tracking-wide text-sm uppercase mb-2 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-brand-secondary animate-pulse"></span>
+          <p className="text-blue-400 font-semibold tracking-wide text-sm uppercase mb-2 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse"></span>
             EduTech Workspace
           </p>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-2">
@@ -62,8 +64,8 @@ export const DashboardOverview = () => {
             title="Total Kelas Aktif"
             value="12"
             icon={BookOpen}
-            color="text-brand-primary"
-            bgColor="bg-indigo-50"
+            color="text-blue-600"
+            bgColor="bg-blue-50"
           />
           <StatCard
             title="Total Siswa"
@@ -86,8 +88,8 @@ export const DashboardOverview = () => {
             title="Kelas Dipelajari"
             value="4"
             icon={PlayCircle}
-            color="text-brand-primary"
-            bgColor="bg-indigo-50"
+            color="text-blue-600"
+            bgColor="bg-blue-50"
           />
           <StatCard
             title="Jam Belajar"
