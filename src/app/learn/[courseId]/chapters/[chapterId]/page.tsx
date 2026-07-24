@@ -1,8 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import api from "@/lib/api";
 import {
@@ -14,13 +13,17 @@ import {
   AlertTriangle,
 } from "lucide-react";
 
-// Tipe Data untuk TypeScript (Sesuaikan dengan field dari database Anda)
+// ==========================================================================
+// TIPE DATA (Diperketat & Dilengkapi Properti Position)
+// ==========================================================================
 interface Chapter {
   id: string;
   title: string;
-  video_url?: string;
+  videoUrl?: string;
   description?: string;
   duration?: number;
+  position?: number;
+  isPublished: boolean;
 }
 
 interface Course {
@@ -31,41 +34,47 @@ interface Course {
 
 export default function StudentVideoPlayerPage() {
   const params = useParams();
-
+  const router = useRouter();
   const courseId = params.courseId as string;
   const chapterId = params.chapterId as string;
 
-  // State Management
   const [course, setCourse] = useState<Course | null>(null);
   const [currentChapter, setCurrentChapter] = useState<Chapter | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const [isCompleted, setIsCompleted] = useState(false);
+  const [isMarking, setIsMarking] = useState(false);
 
   useEffect(() => {
     const fetchClassAndChapterData = async () => {
       try {
         setIsLoading(true);
-        // 1. Ambil Data Kelas (untuk memunculkan daftar Playlist di sidebar kanan)
+
+        // 1. Ambil Data Kelas beserta bab di dalamnya
         const courseRes = await api.get(`/courses/${courseId}`);
         const courseData = courseRes.data.data || courseRes.data;
+
+        // Memastikan bab diurutkan berdasarkan posisi standar
+        if (courseData.chapters && Array.isArray(courseData.chapters)) {
+          courseData.chapters.sort(
+            (a: Chapter, b: Chapter) => (a.position ?? 0) - (b.position ?? 0),
+          );
+        }
         setCourse(courseData);
 
-        // 2. Ambil Data Bab Spesifik (Atau cari dari dalam data kelas)
-        // Jika Backend Anda punya endpoint khusus bab: await api.get(`/chapters/${chapterId}`)
-        // Tapi di sini kita pakai cara aman: mencari bab dari daftar bab di dalam course
+        // 2. Tentukan Bab yang Sedang Diputar
         if (courseData.chapters && courseData.chapters.length > 0) {
           const foundChapter = courseData.chapters.find(
-            (c: any) => c.id === chapterId || c.id.toString() === chapterId,
+            (c: Chapter) => c.id === chapterId || c.id.toString() === chapterId,
           );
-
-          if (foundChapter) {
-            setCurrentChapter(foundChapter);
-          } else {
-            // Jika tidak ketemu berdasarkan ID, tampilkan bab pertama sebagai default
-            setCurrentChapter(courseData.chapters[0]);
-          }
+          setCurrentChapter(foundChapter || courseData.chapters[0]);
         }
+
+        // 3. Ambil data progress murid untuk bab ini
+        const progressRes = await api.get(`/progress/${chapterId}`);
+        setIsCompleted(progressRes.data?.isCompleted || false);
       } catch (error) {
-        console.error("Gagal memuat video:", error);
+        console.error("Gagal memuat data kelas atau progres:", error);
       } finally {
         setIsLoading(false);
       }
@@ -76,24 +85,43 @@ export default function StudentVideoPlayerPage() {
     }
   }, [courseId, chapterId]);
 
-  // 🎬 FUNGSI SENIOR: PENGUBAH LINK YOUTUBE MENJADI EMBED PLAYER
-  const getEmbedUrl = (url?: string) => {
+  const handleToggleComplete = async () => {
+    setIsMarking(true);
+    try {
+      const response = await api.post(`/progress/${chapterId}/toggle`);
+      const newStatus = response.data?.isCompleted ?? !isCompleted;
+      setIsCompleted(newStatus);
+
+      if (newStatus === true) {
+        router.push(`/learn/${courseId}`);
+      }
+    } catch (error) {
+      console.error("Gagal mengubah status progres:", error);
+    } finally {
+      setIsMarking(false);
+    }
+  };
+
+  // Resolusi URL Video Pintar (Mendukung YouTube & File Lokal NestJS)
+  const resolveVideoSource = (url?: string) => {
     if (!url) return null;
 
-    // Jika itu link YouTube biasa (watch?v=) atau youtu.be, ubah jadi format /embed/
     if (url.includes("youtube.com/watch?v=")) {
       return url.replace("watch?v=", "embed/");
     }
     if (url.includes("youtu.be/")) {
       return url.replace("youtu.be/", "youtube.com/embed/");
     }
-    return url; // Kembalikan url asli jika bukan YouTube (misal .mp4)
+    if (url.startsWith("/uploads")) {
+      return `http://localhost:5000${url}`;
+    }
+
+    return url;
   };
 
-  const videoSrc = getEmbedUrl(currentChapter?.video_url);
+  const videoSrc = resolveVideoSource(currentChapter?.videoUrl);
   const isYouTube = videoSrc?.includes("youtube.com/embed");
 
-  // Loading State (Tampilan saat Kurir Axios masih bekerja)
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center">
@@ -107,7 +135,7 @@ export default function StudentVideoPlayerPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 font-sans text-slate-200 pb-20">
-      {/* Navbar Nonton (Dark Mode) */}
+      {/* Navbar Nonton */}
       <div className="bg-slate-900 border-b border-slate-800 sticky top-0 z-20 px-6 h-16 flex items-center justify-between shadow-md">
         <div className="flex items-center gap-4">
           <Link
@@ -121,8 +149,27 @@ export default function StudentVideoPlayerPage() {
             {course?.title || "Kelas SkolaTech"}
           </span>
         </div>
-        <button className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-blue-600/20 flex items-center gap-2">
-          <CheckCircle size={16} /> Tandai Selesai
+
+        <button
+          onClick={handleToggleComplete}
+          disabled={isMarking}
+          className={`px-5 py-2 text-sm font-bold rounded-xl transition-all shadow-lg flex items-center gap-2 
+            ${
+              isCompleted
+                ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20"
+                : "bg-blue-600 hover:bg-blue-700 text-white shadow-blue-600/20"
+            } 
+            disabled:opacity-70 disabled:cursor-not-allowed`}
+        >
+          {isMarking ? (
+            <Loader2 size={16} className="animate-spin" />
+          ) : (
+            <CheckCircle
+              size={16}
+              className={isCompleted ? "text-emerald-200" : ""}
+            />
+          )}
+          {isCompleted ? "Telah Selesai" : "Tandai Selesai"}
         </button>
       </div>
 
@@ -130,7 +177,6 @@ export default function StudentVideoPlayerPage() {
       <div className="max-w-7xl mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* KOLOM KIRI: Layar Video Utama */}
         <div className="lg:col-span-2 space-y-6">
-          {/* SMART VIDEO PLAYER */}
           <div className="w-full aspect-video bg-black rounded-2xl overflow-hidden border border-slate-800 shadow-2xl relative">
             {!videoSrc ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900">
@@ -149,9 +195,10 @@ export default function StudentVideoPlayerPage() {
               ></iframe>
             ) : (
               <video
+                key={videoSrc}
                 src={videoSrc}
                 controls
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
                 controlsList="nodownload"
               >
                 Browser Anda tidak mendukung tag video.
@@ -173,7 +220,7 @@ export default function StudentVideoPlayerPage() {
           </div>
         </div>
 
-        {/* KOLOM KANAN: Daftar Putar (Playlist) Bab DINAMIS */}
+        {/* KOLOM KANAN: Daftar Putar */}
         <div className="space-y-6">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sticky top-24">
             <h3 className="font-bold text-white mb-5 text-lg border-b border-slate-800 pb-4">
@@ -181,45 +228,45 @@ export default function StudentVideoPlayerPage() {
             </h3>
 
             <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-              {/* Looping data bab dari Backend */}
               {course?.chapters && course.chapters.length > 0 ? (
-                course.chapters.map((chapter: any, index: number) => {
-                  // Cek apakah bab ini yang sedang diputar
-                  const isActive = currentChapter?.id === chapter.id;
+                course.chapters
+                  .filter((c: Chapter) => c.isPublished === true)
+                  .map((chapter: Chapter, index: number) => {
+                    const isActive = chapterId === chapter.id;
 
-                  return (
-                    <Link
-                      href={`/learn/${courseId}/chapters/${chapter.id}`}
-                      key={chapter.id}
-                      className={`block p-4 border rounded-xl cursor-pointer transition-all ${
-                        isActive
-                          ? "bg-blue-600/10 border-blue-500/50"
-                          : "bg-slate-800/50 hover:bg-slate-800 border-transparent opacity-70 hover:opacity-100"
-                      }`}
-                    >
-                      <p
-                        className={`text-sm font-bold mb-1 ${isActive ? "text-blue-400" : "text-slate-300"}`}
+                    return (
+                      <Link
+                        href={`/learn/${courseId}/chapters/${chapter.id}`}
+                        key={chapter.id}
+                        className={`block p-4 border rounded-xl cursor-pointer transition-all ${
+                          isActive
+                            ? "bg-blue-600/10 border-blue-500/50"
+                            : "bg-slate-800/50 hover:bg-slate-800 border-transparent opacity-70 hover:opacity-100"
+                        }`}
                       >
-                        Bab {index + 1}: {chapter.title}
-                      </p>
-                      <div className="flex items-center justify-between mt-2">
-                        {isActive ? (
-                          <span className="text-xs text-blue-500 font-bold flex items-center gap-1">
-                            <PlayCircle size={14} className="animate-pulse" />{" "}
-                            Sedang diputar
+                        <p
+                          className={`text-sm font-bold mb-1 ${isActive ? "text-blue-400" : "text-slate-300"}`}
+                        >
+                          Bab {index + 1}: {chapter.title}
+                        </p>
+                        <div className="flex items-center justify-between mt-2">
+                          {isActive ? (
+                            <span className="text-xs text-blue-500 font-bold flex items-center gap-1">
+                              <PlayCircle size={14} className="animate-pulse" />{" "}
+                              Sedang diputar
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-500 font-medium">
+                              Klik untuk menonton
+                            </span>
+                          )}
+                          <span className="text-xs text-slate-500 bg-slate-800/80 px-2 py-1 rounded">
+                            {chapter.duration || 10} Menit
                           </span>
-                        ) : (
-                          <span className="text-xs text-slate-500 font-medium">
-                            Klik untuk menonton
-                          </span>
-                        )}
-                        <span className="text-xs text-slate-500 bg-slate-800/80 px-2 py-1 rounded">
-                          {chapter.duration || 10} Menit
-                        </span>
-                      </div>
-                    </Link>
-                  );
-                })
+                        </div>
+                      </Link>
+                    );
+                  })
               ) : (
                 <p className="text-slate-500 text-sm italic">
                   Belum ada bab yang ditambahkan.

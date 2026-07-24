@@ -4,22 +4,25 @@ import { useEffect, useState, useCallback, use, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import api from "@/lib/api";
+import imageCompression from "browser-image-compression";
 
 import {
   ArrowLeft,
   Plus,
-  LayoutList,
   GripVertical,
   FileQuestion,
   LayoutDashboard,
   Home,
-  LifeBuoy,
   Image as ImageIcon,
   UploadCloud,
   Loader2,
+  BookOpen,
+  Pencil,
+  Eye,
 } from "lucide-react";
 
 import { CreateChapterModal } from "@/components/features/dashboard/CreateChapterModal";
+import { EditCourseModal } from "@/components/features/dashboard/EditCourseModal";
 
 // ==========================================================================
 // TIPE DATA
@@ -36,6 +39,7 @@ interface Chapter {
   id: string;
   title: string;
   position: number;
+  isPublished?: boolean;
 }
 
 export default function CourseDetailPage({
@@ -50,6 +54,8 @@ export default function CourseDetailPage({
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isCreateChapterOpen, setIsCreateChapterOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -64,9 +70,10 @@ export default function CourseDetailPage({
         api.get(`/courses/${courseId}/chapters`).catch(() => ({ data: [] })),
       ]);
 
-      setCourse(courseRes.data);
+      setCourse(courseRes.data.data || courseRes.data);
 
-      const sortedChapters = (chaptersRes.data || []).sort(
+      const chaptersData = chaptersRes.data?.data || chaptersRes.data || [];
+      const sortedChapters = chaptersData.sort(
         (a: Chapter, b: Chapter) => a.position - b.position,
       );
       setChapters(sortedChapters);
@@ -83,7 +90,7 @@ export default function CourseDetailPage({
   }, [fetchData]);
 
   // ==========================================================================
-  // LOGIKA UPLOAD GAMBAR
+  // LOGIKA UPLOAD GAMBAR (DENGAN KOMPRESI SISI KLIEN)
   // ==========================================================================
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -91,21 +98,37 @@ export default function CourseDetailPage({
 
     setIsUploading(true);
 
-    const formData = new FormData();
-    formData.append("file", file);
-
     try {
-      const uploadRes = await api.post("/upload/image", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+      // 1. Konfigurasi kompresi gambar
+      const options = {
+        maxSizeMB: 1.5,
+        maxWidthOrHeight: 1920,
+        useWebWorker: true,
+      };
+
+      // 2. Proses kompresi
+      const compressedBlob = await imageCompression(file, options);
+
+      // 3. Konversi Blob menjadi File agar kompatibel dengan backend NestJS
+      const compressedFile = new File([compressedBlob], file.name, {
+        type: compressedBlob.type,
+        lastModified: Date.now(),
       });
 
+      // 4. Siapkan data untuk dikirim
+      const formData = new FormData();
+      formData.append("file", compressedFile);
+
+      // 5. Eksekusi request API (tanpa header manual)
+      const uploadRes = await api.post("/upload/image", formData);
       const imageUrl = uploadRes.data.url;
+
       await api.patch(`/courses/${courseId}`, { imageUrl });
       await fetchData();
     } catch (error) {
       console.error("Gagal mengunggah gambar:", error);
       alert(
-        "Gagal mengunggah gambar. Pastikan backend berjalan dan rute benar.",
+        "Gagal mengunggah gambar. Pastikan format didukung dan server berjalan.",
       );
     } finally {
       setIsUploading(false);
@@ -114,65 +137,74 @@ export default function CourseDetailPage({
   };
 
   // ==========================================================================
+  // LOGIKA TOGGLE PUBLISH / UNPUBLISH
+  // ==========================================================================
+  const handleTogglePublish = async () => {
+    if (!course || isPublishing) return;
+
+    const nextStatus = !course.isPublished;
+    setIsPublishing(true);
+
+    // Optimistic update
+    setCourse((prev) => (prev ? { ...prev, isPublished: nextStatus } : prev));
+
+    try {
+      await api.patch(`/courses/${courseId}`, { isPublished: nextStatus });
+    } catch (error) {
+      console.error("Gagal mengubah status publikasi:", error);
+      setCourse((prev) =>
+        prev ? { ...prev, isPublished: !nextStatus } : prev,
+      );
+      alert("Gagal mengubah status kelas. Silakan coba lagi.");
+    } finally {
+      setIsPublishing(false);
+    }
+  };
+
+  // ==========================================================================
   // RENDER: LOADING STATE
   // ==========================================================================
   if (isLoading) {
     return (
-      <div className="flex justify-center items-center h-64">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-brand-primary" />
-        <span className="ml-3 text-slate-500 font-medium animate-pulse">
-          Memuat detail kelas...
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50">
+        <Loader2 className="animate-spin text-blue-600 mb-4" size={40} />
+        <span className="text-slate-500 font-medium tracking-wide">
+          Memuat ruang kerja kelas...
         </span>
       </div>
     );
   }
 
   // ==========================================================================
-  // RENDER: NOT FOUND STATE (Premium Version)
+  // RENDER: NOT FOUND STATE
   // ==========================================================================
   if (!course) {
     return (
       <div className="max-w-3xl mx-auto pt-8 pb-24 px-4 flex flex-col items-center justify-center min-h-[70vh] animate-in fade-in zoom-in-95 duration-500">
-        <div className="bg-white w-full p-10 sm:p-14 rounded-3xl border border-slate-100 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.05)] text-center flex flex-col items-center relative overflow-hidden">
-          <div className="absolute -top-24 -right-24 w-48 h-48 bg-brand-primary/5 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
-
-          <div className="w-28 h-28 bg-slate-50 rounded-full flex items-center justify-center text-slate-300 mb-8 shadow-inner relative z-10">
-            <FileQuestion size={56} strokeWidth={1.5} />
+        <div className="bg-white w-full p-10 sm:p-14 rounded-3xl border border-slate-100 shadow-sm text-center flex flex-col items-center relative overflow-hidden">
+          <div className="w-24 h-24 bg-slate-50 rounded-full flex items-center justify-center text-slate-300 mb-6 border border-slate-100">
+            <FileQuestion size={48} strokeWidth={1.5} />
           </div>
-
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-800 mb-4 tracking-tight relative z-10">
+          <h2 className="text-3xl font-extrabold text-slate-800 mb-4 tracking-tight">
             Kelas Tidak Ditemukan
           </h2>
-          <p className="text-slate-500 max-w-lg mx-auto text-lg leading-relaxed mb-6 relative z-10">
+          <p className="text-slate-500 max-w-md mx-auto leading-relaxed mb-6">
             Data kelas tidak dapat ditemukan. Mungkin tautan salah, kelas telah
             dihapus, atau Anda tidak memiliki izin akses.
           </p>
-
-          <div className="bg-slate-50 text-slate-400 font-mono text-xs px-4 py-2.5 rounded-xl mb-10 border border-slate-100 relative z-10 flex items-center gap-2">
-            <span className="font-semibold text-slate-500">ID:</span>
-            <span className="truncate max-w-50 sm:max-w-xs">{courseId}</span>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full relative z-10">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 w-full mt-4">
             <Link
               href="/dashboard"
-              className="w-full sm:w-auto px-6 py-3.5 bg-brand-primary hover:bg-indigo-600 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-brand-primary/25 hover:-translate-y-0.5"
+              className="w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-sm"
             >
-              <LayoutDashboard size={18} />
-              Kembali ke Dashboard
+              <LayoutDashboard size={18} /> Kembali ke Dashboard
             </Link>
             <Link
               href="/"
-              className="w-full sm:w-auto px-6 py-3.5 bg-white hover:bg-slate-50 text-slate-600 font-bold rounded-xl transition-all flex items-center justify-center gap-2 border-2 border-slate-100 hover:border-slate-200"
+              className="w-full sm:w-auto px-6 py-3 bg-white hover:bg-slate-50 text-slate-600 font-bold rounded-xl transition-all flex items-center justify-center gap-2 border border-slate-200"
             >
-              <Home size={18} />
-              Beranda
+              <Home size={18} /> Beranda
             </Link>
-            <button className="w-full sm:w-auto px-6 py-3.5 bg-transparent hover:bg-slate-50 text-slate-400 hover:text-slate-600 font-bold rounded-xl transition-all flex items-center justify-center gap-2">
-              <LifeBuoy size={18} />
-              Bantuan
-            </button>
           </div>
         </div>
       </div>
@@ -180,147 +212,218 @@ export default function CourseDetailPage({
   }
 
   // ==========================================================================
-  // RENDER: MAIN CONTENT
+  // RENDER: MAIN CONTENT (Asymmetric Grid)
   // ==========================================================================
   return (
-    <div className="max-w-5xl mx-auto pb-12">
-      {/* Breadcrumb */}
-      <Link
-        href="/dashboard"
-        className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-primary mb-6 transition-colors"
-      >
-        <ArrowLeft size={16} />
-        Kembali ke Dashboard
-      </Link>
+    <div className="min-h-screen bg-slate-50 font-sans pb-24">
+      {/* HEADER NAVIGASI */}
+      <div className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-slate-800 transition-colors"
+          >
+            <ArrowLeft size={18} />
+            Kembali ke Dashboard
+          </Link>
 
-      {/* Info Kelas + Upload Thumbnail */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)] mb-8 flex flex-col md:flex-row items-start gap-6 sm:gap-8">
-        {/* Area Thumbnail */}
-        <div
-          className="relative group shrink-0 w-full md:w-64 aspect-video md:aspect-square bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 overflow-hidden flex flex-col items-center justify-center text-slate-400 transition-all hover:border-brand-primary hover:bg-indigo-50/50 cursor-pointer"
-          onClick={() => !isUploading && fileInputRef.current?.click()}
-        >
-          {isUploading ? (
-            <div className="flex flex-col items-center text-brand-primary">
-              <Loader2 className="animate-spin mb-2" size={32} />
-              <span className="text-sm font-bold">Mengunggah...</span>
-            </div>
-          ) : course.imageUrl ? (
-            <>
-              <Image
-                src={course.imageUrl}
-                alt={course.title}
-                fill
-                className="object-cover"
-                sizes="(max-width: 768px) 100vw, 256px"
-              />
-              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white z-10">
-                <UploadCloud size={32} className="mb-2" />
-                <span className="font-semibold text-sm">Ubah Gambar</span>
-              </div>
-            </>
-          ) : (
-            <>
-              <ImageIcon
-                size={40}
-                className="mb-3 group-hover:text-brand-primary transition-colors"
-              />
-              <span className="text-sm font-semibold group-hover:text-brand-primary transition-colors">
-                Upload Thumbnail
-              </span>
-              <span className="text-xs text-slate-400 mt-1">
-                16:9 direkomendasikan
-              </span>
-            </>
-          )}
-
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleImageUpload}
-            accept="image/*"
-            className="hidden"
-          />
-        </div>
-
-        {/* Deskripsi Kelas */}
-        <div className="flex-1 min-w-0 w-full">
-          <div className="flex items-center gap-3 mb-2 flex-wrap">
-            <h1 className="text-2xl font-bold text-slate-800">
-              {course.title}
-            </h1>
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-bold tracking-wide shrink-0 ${
-                course.isPublished
-                  ? "bg-emerald-100 text-emerald-700"
-                  : "bg-slate-100 text-slate-600"
-              }`}
+          <div className="flex items-center gap-3">
+            <Link
+              href={`/learn/${course.id}`}
+              target="_blank"
+              className="px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-2 transition-colors"
             >
-              {course.isPublished ? "Aktif" : "Draft"}
-            </span>
+              <Eye size={16} /> Pratinjau Siswa
+            </Link>
           </div>
-          <p className="text-slate-500 leading-relaxed">
-            {course.description || "Belum ada deskripsi untuk kelas ini."}
-          </p>
         </div>
       </div>
 
-      {/* Kurikulum / Daftar Bab */}
-      <div className="bg-white p-8 rounded-3xl border border-slate-100 shadow-[0_8px_30px_rgb(0,0,0,0.03)]">
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-brand-primary/10 rounded-lg text-brand-primary">
-              <LayoutList size={24} />
-            </div>
-            <h2 className="text-xl font-bold text-slate-800">
-              Kurikulum Kelas
-            </h2>
-          </div>
-          <button
-            onClick={() => setIsCreateChapterOpen(true)}
-            className="flex items-center gap-2 bg-slate-100 hover:bg-brand-primary hover:text-white text-slate-700 px-4 py-2.5 rounded-xl font-semibold transition-colors"
-          >
-            <Plus size={18} />
-            Tambah Bab Baru
-          </button>
-        </div>
-
-        {chapters.length === 0 ? (
-          <div className="border-2 border-dashed border-slate-200 rounded-2xl p-12 text-center">
-            <p className="text-slate-400 font-medium mb-4">
-              Belum ada bab atau materi di kelas ini.
-            </p>
-            <button
-              onClick={() => setIsCreateChapterOpen(true)}
-              className="text-brand-primary font-bold hover:underline"
+      <div className="max-w-7xl mx-auto px-6 mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* ========================================= */}
+        {/* KOLOM KIRI: Identitas & Pengaturan Kelas (4 Kolom) */}
+        {/* ========================================= */}
+        <div className="lg:col-span-4 space-y-6">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+            {/* AREA UPLOAD GAMBAR */}
+            <div
+              className="w-full aspect-video bg-slate-50 relative group cursor-pointer border-b border-slate-200 overflow-hidden flex flex-col items-center justify-center"
+              onClick={() => !isUploading && fileInputRef.current?.click()}
             >
-              Mulai buat kurikulum sekarang
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {chapters.map((chapter, index) => (
-              /* FIX: Mengubah div menjadi Link agar bisa diklik ke detail Bab */
-              <Link
-                key={chapter.id}
-                href={`/dashboard/courses/${courseId}/chapters/${chapter.id}`}
-                className="flex items-center justify-between p-4 bg-slate-50 border border-slate-100 rounded-xl hover:shadow-md hover:border-brand-primary/30 transition-all group cursor-pointer"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="text-slate-300 group-hover:text-slate-500 cursor-grab">
-                    <GripVertical size={20} />
+              {isUploading ? (
+                <div className="flex flex-col items-center text-blue-600 z-20">
+                  <Loader2 className="animate-spin mb-2" size={32} />
+                  <span className="text-sm font-bold">Mengunggah...</span>
+                </div>
+              ) : course.imageUrl ? (
+                <>
+                  <Image
+                    src={
+                      course.imageUrl.startsWith("http")
+                        ? course.imageUrl
+                        : `http://localhost:5000${course.imageUrl}`
+                    }
+                    alt={course.title}
+                    fill
+                    className="object-cover"
+                    sizes="(max-width: 768px) 100vw, 400px"
+                  />
+                  <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white backdrop-blur-sm z-10">
+                    <UploadCloud size={28} className="mb-2" />
+                    <span className="text-sm font-bold">Ubah Gambar</span>
                   </div>
-                  <span className="font-bold text-slate-700 group-hover:text-brand-primary transition-colors">
-                    Bab {index + 1}: {chapter.title}
+                </>
+              ) : (
+                <div className="flex flex-col items-center justify-center text-slate-400 group-hover:text-blue-600 transition-colors z-10">
+                  <ImageIcon size={32} className="mb-2" />
+                  <span className="text-sm font-bold">Upload Thumbnail</span>
+                  <span className="text-xs text-slate-400 mt-1">
+                    16:9 (Rekomendasi)
                   </span>
                 </div>
-                <div className="text-sm font-bold text-brand-primary bg-indigo-50 px-4 py-1.5 rounded-lg group-hover:bg-brand-primary group-hover:text-white transition-colors">
-                  Edit Materi
-                </div>
-              </Link>
-            ))}
+              )}
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleImageUpload}
+                accept="image/*"
+                className="hidden"
+              />
+            </div>
+
+            {/* INFO TEKS KELAS */}
+            <div className="p-6">
+              <div className="flex items-start justify-between mb-3">
+                <h1 className="text-xl font-bold text-slate-900 leading-tight">
+                  {course.title}
+                </h1>
+                <span
+                  className={`px-2.5 py-1 text-xs font-bold rounded-md border shrink-0 ${
+                    course.isPublished
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-amber-50 text-amber-700 border-amber-200"
+                  }`}
+                >
+                  {course.isPublished ? "Aktif" : "Draft"}
+                </span>
+              </div>
+              <p className="text-sm text-slate-500 leading-relaxed mb-6">
+                {course.description || "Belum ada deskripsi untuk kelas ini."}
+              </p>
+
+              <button
+                onClick={() => setIsEditModalOpen(true)}
+                className="w-full py-2.5 text-sm font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-sm"
+              >
+                <Pencil size={16} /> Edit Info Kelas
+              </button>
+            </div>
           </div>
-        )}
+
+          <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
+            <h3 className="text-sm font-bold text-slate-900 mb-2">
+              Status Visibilitas
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Kelas berstatus Draft tidak akan terlihat oleh siswa di katalog.
+            </p>
+            <button
+              onClick={handleTogglePublish}
+              disabled={isPublishing}
+              className={`w-full py-2.5 text-sm font-bold rounded-xl transition-all shadow-sm ${
+                course.isPublished
+                  ? "bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200"
+                  : "bg-blue-600 text-white hover:bg-blue-700"
+              } ${isPublishing ? "opacity-50 cursor-not-allowed" : ""}`}
+            >
+              {isPublishing
+                ? "Memproses..."
+                : course.isPublished
+                  ? "Tarik Kelas (Unpublish)"
+                  : "Terbitkan Kelas (Publish)"}
+            </button>
+          </div>
+        </div>
+
+        {/* ========================================= */}
+        {/* KOLOM KANAN: Manajemen Kurikulum (8 Kolom) */}
+        {/* ========================================= */}
+        <div className="lg:col-span-8">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-6 border-b border-slate-100">
+              <div>
+                <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                  <BookOpen size={20} className="text-blue-600" />
+                  Kurikulum Kelas
+                </h2>
+                <p className="text-sm text-slate-500 mt-1">
+                  Kelola materi, video, dan urutan pembelajaran di sini.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsCreateChapterOpen(true)}
+                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm active:scale-95 shrink-0"
+              >
+                <Plus size={18} /> Tambah Bab Baru
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {chapters.length > 0 ? (
+                chapters.map((chapter, index) => (
+                  <div
+                    key={chapter.id}
+                    className="flex items-center gap-3 p-3 sm:p-4 bg-white border border-slate-200 rounded-xl hover:border-blue-300 transition-colors group"
+                  >
+                    <div className="cursor-grab text-slate-300 hover:text-slate-500 px-1">
+                      <GripVertical size={20} />
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <h4 className="font-semibold text-slate-800 text-sm sm:text-base truncate group-hover:text-blue-700 transition-colors">
+                        Bab {index + 1}: {chapter.title}
+                      </h4>
+                    </div>
+
+                    <div className="hidden sm:block">
+                      <span
+                        className={`px-2 py-1 text-[10px] uppercase tracking-wider font-bold rounded bg-slate-100 ${
+                          chapter.isPublished
+                            ? "text-emerald-600"
+                            : "text-amber-600"
+                        }`}
+                      >
+                        {chapter.isPublished ? "Publik" : "Draft"}
+                      </span>
+                    </div>
+
+                    <Link
+                      href={`/dashboard/courses/${courseId}/chapters/${chapter.id}`}
+                      className="px-4 py-2 text-xs sm:text-sm font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      Edit Materi
+                    </Link>
+                  </div>
+                ))
+              ) : (
+                <div className="py-12 border-2 border-dashed border-slate-200 rounded-2xl text-center flex flex-col items-center justify-center bg-slate-50/50">
+                  <div className="w-12 h-12 bg-white rounded-full border border-slate-200 flex items-center justify-center mb-4">
+                    <BookOpen size={20} className="text-slate-400" />
+                  </div>
+                  <p className="text-slate-600 font-medium mb-1">
+                    Belum ada bab yang dibuat di kelas ini.
+                  </p>
+                  <button
+                    onClick={() => setIsCreateChapterOpen(true)}
+                    className="text-sm text-blue-600 font-bold hover:underline"
+                  >
+                    Mulai buat kurikulum sekarang
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Modal Buat Bab */}
@@ -330,6 +433,17 @@ export default function CourseDetailPage({
         courseId={courseId}
         onSuccess={() => {
           setIsCreateChapterOpen(false);
+          fetchData();
+        }}
+      />
+
+      {/* Modal Edit Info Kelas */}
+      <EditCourseModal
+        isOpen={isEditModalOpen}
+        onClose={() => setIsEditModalOpen(false)}
+        course={course}
+        onSuccess={() => {
+          setIsEditModalOpen(false);
           fetchData();
         }}
       />
