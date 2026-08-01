@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import { useEffect, useState } from "react";
@@ -64,7 +65,11 @@ export default function CourseDetailPage() {
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+
+  // State baru untuk fitur pendaftaran (Enrollment)
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [isEnrolled, setIsEnrolled] = useState(false);
+  const [isEnrollLoading, setIsEnrollLoading] = useState(false);
 
   useEffect(() => {
     if (!courseId) return;
@@ -73,11 +78,15 @@ export default function CourseDetailPage() {
       try {
         setIsLoading(true);
 
-        const [courseRes, chaptersRes] = await Promise.all([
+        // Memanggil API kelas, materi, dan status pendaftaran secara bersamaan (Paralel)
+        const [courseRes, chaptersRes, statusRes] = await Promise.all([
           api.get(`/courses/${courseId}`),
           api
             .get(`/courses/${courseId}/chapters`)
             .catch(() => ({ data: { data: [] } })),
+          api
+            .get(`/enrollments/status/${courseId}`)
+            .catch(() => ({ data: { isEnrolled: false } })),
         ]);
 
         const courseData: CourseDetail = courseRes.data.data ?? courseRes.data;
@@ -94,6 +103,11 @@ export default function CourseDetailPage() {
               );
 
         setCourse({ ...courseData, chapters: resolvedChapters });
+
+        // Menyimpan status pendaftaran siswa dari respons backend
+        setIsEnrolled(
+          statusRes.data.isEnrolled || statusRes.data.data?.isEnrolled || false,
+        );
       } catch (error) {
         console.error("Failed to load course detail:", error);
         setErrorMessage(
@@ -107,10 +121,48 @@ export default function CourseDetailPage() {
     fetchCourseDetail();
   }, [courseId]);
 
-  const handleCourseAccess = (e: React.MouseEvent) => {
+  // Fungsi untuk menangani proses pendaftaran kelas
+  const handleEnrollClick = async (e: React.MouseEvent) => {
+    e.preventDefault();
+
+    // Jika kelas berbayar, arahkan ke modal pembayaran
     if (course && course.price > 0) {
-      e.preventDefault();
       setShowPaymentModal(true);
+      return;
+    }
+
+    // Jika kelas gratis, eksekusi endpoint pendaftaran
+    try {
+      setIsEnrollLoading(true);
+
+      // PERBAIKAN UTAMA: Mengirimkan data sebagai JSON (Request Body), bukan parameter URL
+      await api.post("/enrollments", { courseId: courseId });
+
+      setIsEnrolled(true);
+      alert("Pendaftaran berhasil! Selamat belajar.");
+    } catch (error: any) {
+      if (error.response?.status === 409) {
+        alert("Anda sudah terdaftar di kelas ini.");
+        setIsEnrolled(true);
+      } else {
+        alert("Terjadi kesalahan saat mendaftar. Silakan coba lagi nanti.");
+      }
+    } finally {
+      setIsEnrollLoading(false);
+    }
+  };
+
+  // Fungsi perlindungan materi kelas
+  const handleCourseAccess = (e: React.MouseEvent) => {
+    if (!isEnrolled) {
+      e.preventDefault();
+      if (course && course.price > 0) {
+        setShowPaymentModal(true);
+      } else {
+        alert(
+          "Silakan klik tombol 'Ikuti Kelas' terlebih dahulu untuk dapat mengakses materi.",
+        );
+      }
     }
   };
 
@@ -246,28 +298,39 @@ export default function CourseDetailPage() {
                 : `Rp ${course.price.toLocaleString("id-ID")}`}
             </div>
 
-            {/* CTA */}
-            <Link
-              href={startLearningLink}
-              onClick={(e) => {
-                handleCourseAccess(e);
-                if (!firstChapter && course.price === 0) {
-                  e.preventDefault();
-                  alert(
-                    "Instruktur belum menambahkan materi apapun di kelas ini.",
-                  );
-                }
-              }}
-              className={`w-full py-4 text-white font-black rounded-2xl shadow-lg transition-all duration-300 flex items-center justify-center ${
-                course.price > 0
-                  ? "bg-slate-900 hover:bg-slate-800"
-                  : "bg-blue-600 hover:bg-blue-700 hover:-translate-y-1"
-              }`}
-            >
-              {course.price > 0
-                ? "Beli Kelas Premium"
-                : "Mulai Belajar Sekarang"}
-            </Link>
+            {/* CTA Button Rendition (Dinamis) */}
+            {isEnrolled ? (
+              <Link
+                href={startLearningLink}
+                onClick={(e) => {
+                  if (!firstChapter) {
+                    e.preventDefault();
+                    alert(
+                      "Instruktur belum menambahkan materi apapun di kelas ini.",
+                    );
+                  }
+                }}
+                className="w-full py-4 text-white font-black rounded-2xl shadow-lg transition-all duration-300 flex items-center justify-center bg-emerald-600 hover:bg-emerald-700 hover:-translate-y-1"
+              >
+                Lanjutkan Belajar
+              </Link>
+            ) : (
+              <button
+                onClick={handleEnrollClick}
+                disabled={isEnrollLoading}
+                className={`w-full py-4 text-white font-black rounded-2xl shadow-lg transition-all duration-300 flex items-center justify-center 
+                ${course.price > 0 ? "bg-slate-900 hover:bg-slate-800" : "bg-blue-600 hover:bg-blue-700 hover:-translate-y-1"} 
+                ${isEnrollLoading ? "opacity-70 cursor-not-allowed" : ""}`}
+              >
+                {isEnrollLoading ? (
+                  <Loader2 size={24} className="animate-spin" />
+                ) : course.price > 0 ? (
+                  "Beli Kelas Premium"
+                ) : (
+                  "Ikuti Kelas Gratis"
+                )}
+              </button>
+            )}
 
             {/* Perks */}
             <ul className="mt-6 space-y-3 text-sm font-medium text-slate-600">
